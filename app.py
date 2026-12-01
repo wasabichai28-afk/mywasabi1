@@ -61,7 +61,7 @@ DISPLAY_FIELDS = (
     "五性",
     "五味",
     "帰経",
-    "一般的な効能",
+    "薬膳効能",
     "薬膳効能・作用",
     "相性の良い証・体調",
     "おすすめの症状・不調",
@@ -443,7 +443,7 @@ def show_ingredient_details(ingredient: dict[str, str]) -> None:
 
         with eastern_tab:
             for label, key in (
-                ("一般的な効能", "一般的な効能"),
+                ("薬膳効能", "薬膳効能"),
                 ("薬膳効能・作用", "薬膳効能・作用"),
                 ("相性の良い証・体調", "相性の良い証・体調"),
             ):
@@ -506,7 +506,7 @@ def show_ingredient_details(ingredient: dict[str, str]) -> None:
 
         with nutrition_tab:
             for label, key in (
-                ("一般的な効能", "一般的な効能"),
+                ("薬膳効能", "薬膳効能"),
                 ("主な栄養素（100gあたり）", "主な栄養素(100gあたり)"),
                 ("栄養学で期待される効果", "栄養学で期待される効果・効能"),
             ):
@@ -1556,87 +1556,4 @@ with wellness_tab:
         show_ingredient_dialog(clicked_daily_ingredient)
 
     current_season = {
-        3: "春", 4: "春", 5: "春",
-        6: "梅雨", 7: "夏", 8: "夏",
-        9: "秋", 10: "秋", 11: "秋",
-        12: "冬", 1: "冬", 2: "冬",
-    }[date.today().month]
-    seasonal_entries = sorted(
-        (
-            entry for entry in wellness_entries
-            if entry["対象季節"] in (current_season, "通年")
-        ),
-        key=lambda entry: entry["対象季節"] != current_season,
-    )[:3]
-    st.markdown(f"#### 今の季節のおすすめ（{current_season}）")
-    for entry in seasonal_entries:
-        with st.expander(entry["タイトル"]):
-            st.write(entry["アドバイス本文"])
-            st.markdown(f"**おすすめの食材：** {entry['おすすめの食材']}")
-            st.caption(entry["ポイント・コツ"])
-
-    st.markdown("#### プチ養生一覧")
-    with st.container(key="wellness-filters"):
-        list_col, season_col = st.columns(2)
-        with list_col:
-            selected_wellness_category = st.selectbox(
-                "テーマ",
-                ["すべて", *sorted({entry["分類"] for entry in wellness_entries})],
-                key="wellness_category_filter",
-            )
-        with season_col:
-            selected_season = st.selectbox(
-                "季節",
-                [
-                    "すべて",
-                    *sorted(
-                        {
-                            entry["対象季節"]
-                            for entry in wellness_entries
-                            if entry["対象季節"] != "通年"
-                        }
-                    ),
-                    "通年",
-                ],
-                key="wellness_season_filter",
-            )
-    wellness_query = st.text_input(
-        "悩み・体質から探す",
-        placeholder="例：乾燥、冷え、眠り",
-        key="wellness_query",
-    ).strip().casefold()
-    filtered_wellness_entries = [
-        entry for entry in wellness_entries
-        if (selected_wellness_category == "すべて" or entry["分類"] == selected_wellness_category)
-        and (selected_season == "すべて" or entry["対象季節"] in (selected_season, "通年"))
-        and (
-            not wellness_query
-            or wellness_query in entry["タイトル"].casefold()
-            or wellness_query in entry["対象の悩み・体質"].casefold()
-            or wellness_query in entry["アドバイス本文"].casefold()
-        )
-    ]
-    st.caption(f"表示：{len(filtered_wellness_entries)}件")
-    show_filtered_list = bool(
-        wellness_query
-        or selected_wellness_category != "すべて"
-        or selected_season != "すべて"
-    )
-    with st.expander(
-        f"ヒント一覧を見る（{len(filtered_wellness_entries)}件）",
-        expanded=show_filtered_list,
-    ):
-        if not filtered_wellness_entries:
-            st.info("条件に合う養生のヒントがありません。検索語や絞り込み条件を変えてください。")
-        for entry in filtered_wellness_entries:
-            with st.expander(f"{entry['タイトル']} · {entry['対象季節']}／{entry['分類']}"):
-                st.write(entry["アドバイス本文"])
-                st.markdown(f"**対象の悩み・体質：** {entry['対象の悩み・体質']}")
-                st.markdown(f"**おすすめの食材：** {entry['おすすめの食材']}")
-                st.markdown(f"**ポイント・コツ：** {entry['ポイント・コツ']}")
-
-    st.divider()
-    st.caption(
-        "ここでの内容は一般的な情報・セルフケア例で、体質診断や医療上の助言ではありません。"
-        "症状が強い、続く、または不安がある場合は医療機関にご相談ください。"
-    )
+        3:
