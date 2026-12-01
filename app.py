@@ -1556,4 +1556,9 @@ with wellness_tab:
         show_ingredient_dialog(clicked_daily_ingredient)
 
     current_season = {
-        3:
+    3: "春", 4: "春", 5: "春",
+    6: "梅雨", 7: "夏", 8: "夏",
+    9: "秋", 10: "秋", 11: "秋",
+    12: "冬", 1: "冬", 2: "冬",
+}[date.today().month]
+    
