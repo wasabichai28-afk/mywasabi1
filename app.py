@@ -305,7 +305,9 @@ def load_herb_spice_data() -> tuple[list[str], list[dict[str, str]], str]:
             if current and ingredient and not ingredient.startswith("【"):
                 grams = (cells[6] or "").strip()
                 if grams:
-                    composition.append(f"{ingredient}：{grams}")
+                    grams = re.sub(r"\s*[gGｇＧ]\s*$", "", grams)
+                    grams = re.sub(r"\.0$", "", grams)
+                    composition.append(f"{ingredient}：{grams}グラム")
 
         if current:
             current["配合内容"] = "\n".join(composition)
@@ -674,7 +676,9 @@ def show_herb_spice_dialog(
     )
     st.markdown(f"### {title}")
     if "配合内容" in fieldnames:
-        st.write(blend.get("配合内容", ""))
+        ingredients = (blend.get("配合内容") or "").splitlines()
+        for ingredient in ingredients:
+            st.markdown(f"- {ingredient}")
 
 
 @st.dialog(
