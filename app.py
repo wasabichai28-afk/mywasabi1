@@ -22,6 +22,7 @@ SHEET_NAMES = {
     "wellness_list": "プチ養生_プチ養生一覧-v4_最新",
     "symptom_advice": "プチ養生_症状別おすすめ養生-v5_最新",
     "recipe": "プチ養生_レシピ-v10_最新",
+    "herb_spice": "ハーブ・スパイス配合",
 }
 
 # もしタブ名が異なる場合やGIDで指定したい場合は、数値のGIDを設定してください（例: {"ingredients": "0"}）
@@ -46,6 +47,7 @@ DATA_PATH = resolve_data_file("総データ_oll")
 WELLNESS_LIST_PATH = resolve_data_file("プチ養生_プチ養生一覧", "プチ養生 - プチ養生一覧")
 SYMPTOM_ADVICE_PATH = resolve_data_file("プチ養生_症状別おすすめ養生", "プチ養生 - 症状別おすすめ養生")
 RECIPE_PATH = resolve_data_file("プチ養生_レシピ", "プチ養生 - レシピ")
+HERB_SPICE_PATH = resolve_data_file("ハーブ・スパイス配合", "ハーブスパイス配合")
 PAGE_SIZE = 12
 RESULT_COLUMNS = 6
 WELLNESS_PAGE = st.query_params.get("page") == "wellness"
@@ -257,6 +259,20 @@ def load_recipe_data() -> list[dict[str, str]]:
     return recipes
 
 
+def load_herb_spice_data() -> tuple[list[str], list[dict[str, str]], str]:
+    url = build_sheet_csv_url("herb_spice")
+    if not url and not HERB_SPICE_PATH.is_file():
+        return [], [], ""
+
+    try:
+        fieldnames, entries, source_name = read_rows_from_source(
+            "herb_spice", HERB_SPICE_PATH
+        )
+        return fieldnames, entries, source_name
+    except (FileNotFoundError, RuntimeError, ValueError):
+        return [], [], ""
+
+
 def normalize_symptom_text(value: str) -> str:
     normalized = unicodedata.normalize("NFKC", value).casefold()
     return re.sub(r"[\s・,，、/／()（）]+", "", normalized)
@@ -434,9 +450,33 @@ def close_search_results_dialog() -> None:
     st.session_state["search_results_open"] = False
 
 
+def toggle_favorite(ingredient_id: str) -> None:
+    favorites = st.session_state.setdefault("favorite_ingredient_ids", set())
+    if ingredient_id in favorites:
+        favorites.remove(ingredient_id)
+    else:
+        favorites.add(ingredient_id)
+
+
 def show_ingredient_details(ingredient: dict[str, str]) -> None:
     with st.container(border=True, key="ingredient-detail-card"):
-        st.markdown(f"### {ingredient['食材名']}")
+        title_col, favorite_col = st.columns([4, 1])
+        with title_col:
+            st.markdown(f"### {ingredient['食材名']}")
+        with favorite_col:
+            ingredient_id = ingredient["食材ID"]
+            is_favorite = ingredient_id in st.session_state.setdefault(
+                "favorite_ingredient_ids", set()
+            )
+            st.button(
+                "★ お気に入り" if is_favorite else "☆ お気に入り",
+                key=f"favorite-toggle-{ingredient_id}",
+                type="primary" if is_favorite else "secondary",
+                on_click=toggle_favorite,
+                args=(ingredient_id,),
+                use_container_width=True,
+                help="お気に入りを追加または解除",
+            )
         eastern_tab, recipe_tab, calories_tab, nutrition_tab = st.tabs(
             ["東洋医学・薬膳", "レシピ", "カロリー", "栄養学"]
         )
@@ -539,6 +579,45 @@ def show_recipe_dialog(recipe: dict[str, str]) -> None:
         "おすすめの人："
         f"{recipe['この症状で悩んでいる人におすすめ！']}"
     )
+
+
+def get_first_field_value(
+    entry: dict[str, str],
+    candidates: tuple[str, ...],
+    fallback: str = "",
+) -> str:
+    for field in candidates:
+        value = (entry.get(field) or "").strip()
+        if value:
+            return value
+    return fallback
+
+
+@st.dialog("ハーブ・スパイス配合", width="large")
+def show_herb_spice_dialog(
+    blend: dict[str, str],
+    fieldnames: list[str],
+) -> None:
+    title = get_first_field_value(
+        blend,
+        ("配合名", "ブレンド名", "ハーブ・スパイス名", "名称"),
+        "配合詳細",
+    )
+    st.markdown(f"### {title}")
+
+    displayed_fields = {
+        "配合名",
+        "ブレンド名",
+        "ハーブ・スパイス名",
+        "名称",
+    }
+    for field in fieldnames:
+        if field in displayed_fields:
+            continue
+        value = (blend.get(field) or "").strip()
+        if value:
+            st.markdown(f"**{field}**")
+            st.write(value)
 
 
 @st.dialog(
@@ -649,7 +728,7 @@ def show_search_results_dialog(
 st.set_page_config(
     page_title="わさびの薬膳辞書",
     page_icon="🌿",
-    layout="wide",
+    layout="centered",
     initial_sidebar_state="collapsed",
 )
 st.markdown(
@@ -673,7 +752,7 @@ st.markdown(
     [data-testid="stHeader"] { background: rgba(247, 246, 239, 0.9); }
     [data-testid="collapsedControl"] { display: none; }
     section.main > div {
-        max-width: 1120px;
+        max-width: 720px;
         padding-top: .75rem;
         padding-bottom: 2rem;
     }
@@ -1037,8 +1116,47 @@ st.markdown(
         }
     }
     @media (max-width: 560px) {
+        html, body, .stApp {
+            overflow-x: hidden;
+        }
+        section.main > div {
+            width: 100%;
+            max-width: 100%;
+        }
+        [data-testid="stAppViewContainer"] {
+            padding-left: 0;
+            padding-right: 0;
+        }
         section.main > div {
             padding: .4rem .7rem 1.5rem;
+        }
+        .stMarkdown, .stCaption, .stText {
+            overflow-wrap: anywhere;
+        }
+        h1, h2, h3, h4, h5, h6 {
+            line-height: 1.35;
+        }
+        button[kind],
+        button {
+            touch-action: manipulation;
+        }
+        [data-testid="stForm"] [data-testid="stHorizontalBlock"],
+        [data-testid="stDialog"] [data-testid="stHorizontalBlock"] {
+            gap: .5rem;
+        }
+        [data-testid="stForm"] [data-testid="stColumn"],
+        [data-testid="stDialog"] [data-testid="stColumn"] {
+            min-width: 0;
+        }
+        [role="radiogroup"] {
+            width: 100%;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: .35rem;
+        }
+        [role="radiogroup"] label {
+            min-height: 2.8rem;
+            justify-content: center;
         }
         .st-key-recipe-category-buttons [data-testid="stHorizontalBlock"] {
             display: grid !important;
@@ -1157,6 +1275,27 @@ st.markdown(
             flex: 1 1 45% !important;
             min-width: 45% !important;
         }
+        .st-key-daily-wellness-food-links [data-testid="stHorizontalBlock"],
+        .st-key-advice-food-links [data-testid="stHorizontalBlock"],
+        .st-key-related-wellness-food-links [data-testid="stHorizontalBlock"] {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: .35rem;
+        }
+        .st-key-daily-wellness-food-links [data-testid="stColumn"],
+        .st-key-advice-food-links [data-testid="stColumn"],
+        .st-key-related-wellness-food-links [data-testid="stColumn"] {
+            flex: none !important;
+            width: auto !important;
+            min-width: 0 !important;
+        }
+        .st-key-recipe-name-buttons [data-testid="stColumn"] {
+            width: 100% !important;
+        }
+        .st-key-recipe-name-buttons button {
+            width: 100% !important;
+            min-height: 2.8rem;
+        }
         .st-key-advice-food-links button,
         .st-key-daily-wellness-food-links button,
         .st-key-related-wellness-food-links button,
@@ -1183,6 +1322,7 @@ try:
     ingredients = load_ingredients()
     wellness_entries, symptom_advice_entries = load_wellness_data()
     recipe_entries = load_recipe_data()
+    herb_spice_fields, herb_spice_entries, herb_spice_source = load_herb_spice_data()
 except (FileNotFoundError, RuntimeError, ValueError) as error:
     st.error(str(error))
     st.stop()
@@ -1252,6 +1392,35 @@ st.markdown(
 )
 
 with search_tab:
+    favorite_ids = st.session_state.setdefault("favorite_ingredient_ids", set())
+    with st.expander(f"お気に入り（{len(favorite_ids)}件）", expanded=False):
+        clicked_favorite = None
+        favorite_ingredients = [
+            ingredient
+            for ingredient in ingredients
+            if ingredient["食材ID"] in favorite_ids
+        ]
+        if not favorite_ingredients:
+            st.caption("まだお気に入りはありません。")
+        else:
+            for row_start in range(0, len(favorite_ingredients), RESULT_COLUMNS):
+                columns = st.columns(RESULT_COLUMNS)
+                for column, ingredient in zip(
+                    columns,
+                    favorite_ingredients[row_start : row_start + RESULT_COLUMNS],
+                ):
+                    with column:
+                        if st.button(
+                            ingredient["食材名"],
+                            key=f"favorite-result-{ingredient['食材ID']}",
+                            type="secondary",
+                            use_container_width=True,
+                            help="クリックして食材の詳細を表示",
+                        ):
+                            clicked_favorite = ingredient
+        if clicked_favorite:
+            show_ingredient_dialog(clicked_favorite)
+
     st.markdown("#### 食材をさがす")
     with st.form("ingredient_search"):
         query = st.text_input(
@@ -1303,53 +1472,166 @@ with recipe_tab:
         on_click=navigate_to_page,
         args=("search",),
     )
-    st.markdown("### 🍲 薬膳レシピ")
+    recipe_section = st.radio(
+        "レシピページ",
+        ["薬膳レシピ", "ハーブ・スパイス"],
+        horizontal=True,
+        key="recipe_section",
+        label_visibility="collapsed",
+    )
 
-    recipe_categories = sorted({entry["分類"] for entry in recipe_entries})
-    if st.session_state.get("recipe_category_filter") not in recipe_categories:
-        st.session_state["recipe_category_filter"] = ""
+    if recipe_section == "薬膳レシピ":
+        st.markdown("### 🍲 薬膳レシピ")
 
-    st.markdown("#### 分類を選ぶ")
-    with st.container(key="recipe-category-buttons"):
-        columns = st.columns([len(category) for category in recipe_categories])
-        for index, (column, category) in enumerate(zip(columns, recipe_categories)):
-            with column:
-                if st.button(
-                    category,
-                    key=f"recipe-category-{index}",
-                    type=(
-                        "primary"
-                        if category == st.session_state["recipe_category_filter"]
-                        else "secondary"
-                    ),
-                ):
-                    st.session_state["recipe_category_filter"] = category
-                    st.session_state["selected_recipe_id"] = ""
+        recipe_categories = sorted({entry["分類"] for entry in recipe_entries})
+        if st.session_state.get("recipe_category_filter") not in recipe_categories:
+            st.session_state["recipe_category_filter"] = ""
 
-    recipe_category = st.session_state["recipe_category_filter"]
-    filtered_recipes = [
-        entry for entry in recipe_entries
-        if entry["分類"] == recipe_category
-    ]
-    if not recipe_category:
-        st.info("分類を選ぶと、該当するレシピが表示されます。")
+        st.markdown("#### 分類を選ぶ")
+        with st.container(key="recipe-category-buttons"):
+            columns = st.columns([len(category) for category in recipe_categories])
+            for index, (column, category) in enumerate(zip(columns, recipe_categories)):
+                with column:
+                    if st.button(
+                        category,
+                        key=f"recipe-category-{index}",
+                        type=(
+                            "primary"
+                            if category == st.session_state["recipe_category_filter"]
+                            else "secondary"
+                        ),
+                    ):
+                        st.session_state["recipe_category_filter"] = category
+                        st.session_state["selected_recipe_id"] = ""
+
+        recipe_category = st.session_state["recipe_category_filter"]
+        filtered_recipes = [
+            entry for entry in recipe_entries
+            if entry["分類"] == recipe_category
+        ]
+        if not recipe_category:
+            st.info("分類を選ぶと、該当するレシピが表示されます。")
+        else:
+            st.caption(f"表示：{len(filtered_recipes)}件")
+        if recipe_category and not filtered_recipes:
+            st.info("この分類にレシピがありません。別の分類を選んでください。")
+        if filtered_recipes:
+            clicked_recipe = None
+            st.markdown("#### レシピ名を選ぶ")
+            with st.container(key="recipe-name-buttons"):
+                for entry in filtered_recipes:
+                    if st.button(
+                        entry["レシピ名"],
+                        key=f"recipe-name-{entry['レシピID']}",
+                        type="secondary",
+                    ):
+                        clicked_recipe = entry
+            if clicked_recipe:
+                show_recipe_dialog(clicked_recipe)
     else:
-        st.caption(f"表示：{len(filtered_recipes)}件")
-    if recipe_category and not filtered_recipes:
-        st.info("この分類にレシピがありません。別の分類を選んでください。")
-    if filtered_recipes:
-        clicked_recipe = None
-        st.markdown("#### レシピ名を選ぶ")
-        with st.container(key="recipe-name-buttons"):
-            for entry in filtered_recipes:
-                if st.button(
-                    entry["レシピ名"],
-                    key=f"recipe-name-{entry['レシピID']}",
-                    type="secondary",
-                ):
-                    clicked_recipe = entry
-        if clicked_recipe:
-            show_recipe_dialog(clicked_recipe)
+        st.markdown("### 🌿 ハーブ・スパイス")
+        st.write("ハーブやスパイスの配合レシピと、使う量・使い方を確認できます。")
+
+        uploaded_file = st.file_uploader(
+            "配合データCSVを読み込む（準備中）",
+            type=["csv"],
+            key="herb-spice-csv-upload",
+            help="あとで渡すCSVをここから確認できます。",
+        )
+        blend_fieldnames = list(herb_spice_fields)
+        blend_entries = list(herb_spice_entries)
+        uploaded_source = ""
+
+        if uploaded_file is not None:
+            try:
+                text = uploaded_file.getvalue().decode("utf-8-sig")
+                reader = csv.DictReader(io.StringIO(text))
+                blend_fieldnames = list(reader.fieldnames or [])
+                blend_entries = [dict(row) for row in reader]
+                uploaded_source = uploaded_file.name
+            except (UnicodeDecodeError, csv.Error):
+                st.error("CSVを読み込めませんでした。UTF-8形式で保存してください。")
+                blend_fieldnames = []
+                blend_entries = []
+
+        if not blend_entries:
+            st.info("ハーブ・スパイス配合データはまだ登録されていません。")
+            with st.expander("推奨するデータ項目"):
+                st.markdown(
+                    "- 配合名\n"
+                    "- 分類\n"
+                    "- ハーブ・スパイス名\n"
+                    "- 配合量\n"
+                    "- 使用量・使い方\n"
+                    "- 用途・効能\n"
+                    "- 注意点・保存方法"
+                )
+        else:
+            category_candidates = ("分類", "カテゴリ", "用途カテゴリ")
+            categories = sorted({
+                get_first_field_value(entry, category_candidates, "分類未設定")
+                for entry in blend_entries
+            })
+            if st.session_state.get("herb_spice_category_filter") not in categories:
+                st.session_state["herb_spice_category_filter"] = ""
+
+            st.markdown("#### 分類を選ぶ")
+            category_columns = st.columns([len(category) for category in categories])
+            for index, (column, category) in enumerate(zip(category_columns, categories)):
+                with column:
+                    if st.button(
+                        category,
+                        key=f"herb-spice-category-{index}",
+                        type=(
+                            "primary"
+                            if category == st.session_state["herb_spice_category_filter"]
+                            else "secondary"
+                        ),
+                    ):
+                        st.session_state["herb_spice_category_filter"] = category
+
+            selected_category = st.session_state["herb_spice_category_filter"]
+            if not selected_category:
+                st.info("分類を選ぶと、配合データが表示されます。")
+            else:
+                filtered_blends = [
+                    entry for entry in blend_entries
+                    if get_first_field_value(
+                        entry, category_candidates, "分類未設定"
+                    ) == selected_category
+                ]
+                st.caption(f"表示：{len(filtered_blends)}件")
+
+                clicked_blend = None
+                blend_columns = st.columns(2)
+                for index, blend in enumerate(filtered_blends):
+                    title = get_first_field_value(
+                        blend,
+                        ("配合名", "ブレンド名", "ハーブ・スパイス名", "名称"),
+                        f"配合 {index + 1}",
+                    )
+                    with blend_columns[index % 2]:
+                        with st.container(border=True):
+                            if st.button(
+                                title,
+                                key=f"herb-spice-blend-{index}",
+                                type="secondary",
+                                use_container_width=True,
+                            ):
+                                clicked_blend = blend
+                            composition = get_first_field_value(
+                                blend,
+                                ("配合量", "ハーブ・スパイス", "配合内容", "材料"),
+                            )
+                            if composition:
+                                st.caption(composition)
+
+                if clicked_blend:
+                    show_herb_spice_dialog(clicked_blend, blend_fieldnames)
+
+        source_name = uploaded_source or herb_spice_source
+        if source_name:
+            st.caption(f"データ元：{source_name}")
 
 with symptom_tab:
     st.button(
