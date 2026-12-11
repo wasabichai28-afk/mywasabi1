@@ -273,42 +273,11 @@ def load_herb_spice_data() -> tuple[list[str], list[dict[str, str]], str]:
             return [], [], ""
 
         parsed_entries: list[dict[str, str]] = []
-        classification_references: list[tuple[set[str], str]] = []
         current: dict[str, str] | None = None
         composition: list[str] = []
-        classification_lines: list[str] = []
 
         for index, row in enumerate(csv.reader(io.StringIO(csv_text))):
             if index == 0:
-                cells = list(row) + [""] * max(0, 3 - len(row))
-                names_match = re.search(
-                    r"ハーブ・スパイス名 \(生薬名\) (.*?) 🌿 用途別オリジナル",
-                    cells[1],
-                )
-                categories_match = re.search(
-                    r"分類・使用部位 (.*?) 想定仕上がり量",
-                    cells[2],
-                )
-                if names_match and categories_match:
-                    spice_names = re.findall(
-                        r"[^\s]+\s+\([^)]*\)",
-                        names_match.group(1),
-                    )
-                    categories = categories_match.group(1).split()
-                    for spice_name, category in zip(spice_names, categories):
-                        aliases = [
-                            re.sub(r"\s*\([^)]*\)", "", spice_name).strip(),
-                            *re.findall(r"[（(]([^）)]*)[）)]", spice_name),
-                        ]
-                        normalized_aliases = {
-                            normalize_symptom_text(token)
-                            for alias in aliases
-                            for token in re.split(r"[・、,，/／]", alias)
-                            if token.strip()
-                        }
-                        classification_references.append(
-                            (normalized_aliases, category)
-                        )
                 continue
 
             cells = list(row) + [""] * max(0, 9 - len(row))
@@ -319,22 +288,19 @@ def load_herb_spice_data() -> tuple[list[str], list[dict[str, str]], str]:
             if title:
                 if current:
                     current["配合内容"] = "\n".join(composition)
-                    current["分類・使用部位"] = "\n".join(classification_lines)
                     parsed_entries.append(current)
                 current = {
                     "配合名": title,
                     "分類": "配合レシピ",
-                    "分量": yield_or_category,
+                    "想定仕上がり量": yield_or_category,
                     "配合量": "",
                     "ハーブ・スパイス": "",
                     "配合内容": "",
-                    "分類・使用部位": "",
                     "使用量・使い方": "",
                     "用途・効能": "",
                     "注意点・保存方法": "",
                 }
                 composition = []
-                classification_lines = []
 
             if current and ingredient and not ingredient.startswith("【"):
                 grams = (cells[6] or "").strip()
@@ -342,47 +308,22 @@ def load_herb_spice_data() -> tuple[list[str], list[dict[str, str]], str]:
                     grams = re.sub(r"\s*[gGｇＧ]\s*$", "", grams)
                     grams = re.sub(r"\.0$", "", grams)
                     composition.append(f"{ingredient}：{grams}グラム")
-                    ingredient_aliases = {
-                        normalize_symptom_text(token)
-                        for alias in (
-                            re.sub(r"\s*\([^)]*\)", "", ingredient).strip(),
-                            *re.findall(r"[（(]([^）)]*)[）)]", ingredient),
-                        )
-                        for token in re.split(r"[・、,，/／]", alias)
-                        if token.strip()
-                    }
-                    matches = []
-                    for aliases, category in classification_references:
-                        matched_aliases = [
-                            (ingredient_alias, reference_alias)
-                            for ingredient_alias in ingredient_aliases
-                            for reference_alias in aliases
-                            if ingredient_alias == reference_alias
-                            or (
-                                min(len(ingredient_alias), len(reference_alias)) >= 3
-                                and (
-                                    ingredient_alias.startswith(reference_alias)
-                                    or reference_alias.startswith(ingredient_alias)
-                                )
-                            )
-                        ]
-                        if matched_aliases:
-                            score = max(
-                                min(len(left), len(right))
-                                for left, right in matched_aliases
-                            )
-                            matches.append((score, category))
-                    if matches:
-                        classification = max(matches)[1]
-                        classification_lines.append(
-                            f"{ingredient}：{classification}"
-                        )
 
         if current:
             current["配合内容"] = "\n".join(composition)
-            current["分類・使用部位"] = "\n".join(classification_lines)
             parsed_entries.append(current)
 
+        fieldnames = [
+            "配合名",
+            "分類",
+            "想定仕上がり量",
+            "配合量",
+            "ハーブ・スパイス",
+            "配合内容",
+            "使用量・使い方",
+            "用途・効能",
+            "注意点・保存方法",
+        ]
         entries = [
             entry for entry in parsed_entries
             if entry.get("配合名") and entry.get("配合内容")
@@ -393,12 +334,11 @@ def load_herb_spice_data() -> tuple[list[str], list[dict[str, str]], str]:
         fieldnames = [
             "配合名",
             "分類",
-            "分量",
-            "分類・使用部位",
+            "想定仕上がり量",
             "配合内容",
         ]
         for entry in entries:
-            entry.setdefault("分量", "")
+            entry.setdefault("想定仕上がり量", "")
         return fieldnames, entries, source_name
     except (FileNotFoundError, RuntimeError, ValueError, UnicodeDecodeError, csv.Error, URLError):
         return [], [], ""
@@ -735,13 +675,10 @@ def show_herb_spice_dialog(
         "配合詳細",
     )
     st.markdown(f"### {title}")
-    classification = (blend.get("分類・使用部位") or "").splitlines()
-    if classification:
-        st.markdown("**分類・使用部位**")
-        for item in classification:
-            st.markdown(f"- {item}")
+    expected_yield = (blend.get("想定仕上がり量") or "").strip()
+    if expected_yield:
+        st.markdown(f"**想定仕上がり量：** {expected_yield}")
     if "配合内容" in fieldnames:
-        st.markdown("**スパイス配合量**")
         ingredients = (blend.get("配合内容") or "").splitlines()
         for ingredient in ingredients:
             st.markdown(f"- {ingredient}")
