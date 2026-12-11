@@ -5,6 +5,7 @@ import re
 import unicodedata
 from datetime import date
 from pathlib import Path
+from urllib.error import URLError
 from urllib.parse import quote
 
 import streamlit as st
@@ -22,7 +23,7 @@ SHEET_NAMES = {
     "wellness_list": "プチ養生_プチ養生一覧-v4_最新",
     "symptom_advice": "プチ養生_症状別おすすめ養生-v5_最新",
     "recipe": "プチ養生_レシピ-v10_最新",
-    "herb_spice": "ハーブ・スパイス配合",
+    "herb_spice": "ハーブ・スパイス",
 }
 
 # もしタブ名が異なる場合やGIDで指定したい場合は、数値のGIDを設定してください（例: {"ingredients": "0"}）
@@ -261,15 +262,91 @@ def load_recipe_data() -> list[dict[str, str]]:
 
 def load_herb_spice_data() -> tuple[list[str], list[dict[str, str]], str]:
     url = build_sheet_csv_url("herb_spice")
-    if not url and not HERB_SPICE_PATH.is_file():
-        return [], [], ""
-
     try:
-        fieldnames, entries, source_name = read_rows_from_source(
-            "herb_spice", HERB_SPICE_PATH
-        )
+        if url:
+            csv_text = fetch_csv_text_from_url(url)
+            source_name = f"Googleスプレッドシート ({SHEET_NAMES['herb_spice']})"
+        elif HERB_SPICE_PATH.is_file():
+            csv_text = HERB_SPICE_PATH.read_text(encoding="utf-8-sig")
+            source_name = HERB_SPICE_PATH.name
+        else:
+            return [], [], ""
+
+        parsed_entries: list[dict[str, str]] = []
+        current: dict[str, str] | None = None
+        composition: list[str] = []
+
+        for index, row in enumerate(csv.reader(io.StringIO(csv_text))):
+            if index == 0:
+                continue
+
+            cells = list(row) + [""] * max(0, 9 - len(row))
+            title = (cells[1] or "").strip()
+            yield_or_category = (cells[2] or "").strip()
+            ingredient = (cells[3] or "").strip()
+
+            if title:
+                if current:
+                    current["配合内容"] = "\n".join(composition)
+                    parsed_entries.append(current)
+                current = {
+                    "配合名": title,
+                    "分類": "配合レシピ",
+                    "分量": yield_or_category,
+                    "配合量": "",
+                    "ハーブ・スパイス": "",
+                    "配合内容": "",
+                    "使用量・使い方": "",
+                    "用途・効能": "",
+                    "注意点・保存方法": "",
+                }
+                composition = []
+
+            if current and ingredient and not ingredient.startswith("【"):
+                form = (cells[4] or "").strip()
+                effect = (cells[5] or "").strip()
+                grams = (cells[6] or "").strip()
+                amount = (cells[7] or "").strip()
+                composition.append(
+                    "・".join(
+                        part
+                        for part in (ingredient, form, grams, amount, effect)
+                        if part
+                    )
+                )
+
+        if current:
+            current["配合内容"] = "\n".join(composition)
+            parsed_entries.append(current)
+
+        fieldnames = [
+            "配合名",
+            "分類",
+            "分量",
+            "配合量",
+            "ハーブ・スパイス",
+            "配合内容",
+            "使用量・使い方",
+            "用途・効能",
+            "注意点・保存方法",
+        ]
+        entries = [
+            entry for entry in parsed_entries
+            if entry.get("配合名") and entry.get("配合内容")
+        ]
+        if not entries:
+            return [], [], ""
+
+        fieldnames = [
+            "配合名",
+            "分類",
+            "分量",
+            "配合内容",
+        ]
+        for entry in entries:
+            entry.setdefault("分量", "")
         return fieldnames, entries, source_name
-    except (FileNotFoundError, RuntimeError, ValueError):
+    except (FileNotFoundError, RuntimeError, ValueError, UnicodeDecodeError, csv.Error, URLError):
         return [], [], ""
 
 
@@ -1532,27 +1609,9 @@ with recipe_tab:
         st.markdown("### 🌿 ハーブ・スパイス")
         st.write("ハーブやスパイスの配合レシピと、使う量・使い方を確認できます。")
 
-        uploaded_file = st.file_uploader(
-            "配合データCSVを読み込む（準備中）",
-            type=["csv"],
-            key="herb-spice-csv-upload",
-            help="あとで渡すCSVをここから確認できます。",
-        )
         blend_fieldnames = list(herb_spice_fields)
         blend_entries = list(herb_spice_entries)
         uploaded_source = ""
-
-        if uploaded_file is not None:
-            try:
-                text = uploaded_file.getvalue().decode("utf-8-sig")
-                reader = csv.DictReader(io.StringIO(text))
-                blend_fieldnames = list(reader.fieldnames or [])
-                blend_entries = [dict(row) for row in reader]
-                uploaded_source = uploaded_file.name
-            except (UnicodeDecodeError, csv.Error):
-                st.error("CSVを読み込めませんでした。UTF-8形式で保存してください。")
-                blend_fieldnames = []
-                blend_entries = []
 
         if not blend_entries:
             st.info("ハーブ・スパイス配合データはまだ登録されていません。")
@@ -1625,6 +1684,12 @@ with recipe_tab:
                             )
                             if composition:
                                 st.caption(composition)
+                            yield_amount = get_first_field_value(
+                                blend,
+                                ("分量",),
+                            )
+                            if yield_amount:
+                                st.caption(f"分量：{yield_amount}")
 
                 if clicked_blend:
                     show_herb_spice_dialog(clicked_blend, blend_fieldnames)
