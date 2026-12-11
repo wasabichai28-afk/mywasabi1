@@ -1626,73 +1626,27 @@ with recipe_tab:
                     "- 注意点・保存方法"
                 )
         else:
-            category_candidates = ("分類", "カテゴリ", "用途カテゴリ")
-            categories = sorted({
-                get_first_field_value(entry, category_candidates, "分類未設定")
-                for entry in blend_entries
-            })
-            if st.session_state.get("herb_spice_category_filter") not in categories:
-                st.session_state["herb_spice_category_filter"] = ""
+            st.caption(f"表示：{len(blend_entries)}件")
 
-            st.markdown("#### 分類を選ぶ")
-            category_columns = st.columns([len(category) for category in categories])
-            for index, (column, category) in enumerate(zip(category_columns, categories)):
-                with column:
+            clicked_blend = None
+            blend_columns = st.columns(2)
+            for index, blend in enumerate(blend_entries):
+                title = get_first_field_value(
+                    blend,
+                    ("配合名", "ブレンド名", "ハーブ・スパイス名", "名称"),
+                    f"配合 {index + 1}",
+                )
+                with blend_columns[index % 2]:
                     if st.button(
-                        category,
-                        key=f"herb-spice-category-{index}",
-                        type=(
-                            "primary"
-                            if category == st.session_state["herb_spice_category_filter"]
-                            else "secondary"
-                        ),
+                        title,
+                        key=f"herb-spice-blend-{index}",
+                        type="secondary",
+                        use_container_width=True,
                     ):
-                        st.session_state["herb_spice_category_filter"] = category
+                        clicked_blend = blend
 
-            selected_category = st.session_state["herb_spice_category_filter"]
-            if not selected_category:
-                st.info("分類を選ぶと、配合データが表示されます。")
-            else:
-                filtered_blends = [
-                    entry for entry in blend_entries
-                    if get_first_field_value(
-                        entry, category_candidates, "分類未設定"
-                    ) == selected_category
-                ]
-                st.caption(f"表示：{len(filtered_blends)}件")
-
-                clicked_blend = None
-                blend_columns = st.columns(2)
-                for index, blend in enumerate(filtered_blends):
-                    title = get_first_field_value(
-                        blend,
-                        ("配合名", "ブレンド名", "ハーブ・スパイス名", "名称"),
-                        f"配合 {index + 1}",
-                    )
-                    with blend_columns[index % 2]:
-                        with st.container(border=True):
-                            if st.button(
-                                title,
-                                key=f"herb-spice-blend-{index}",
-                                type="secondary",
-                                use_container_width=True,
-                            ):
-                                clicked_blend = blend
-                            composition = get_first_field_value(
-                                blend,
-                                ("配合量", "ハーブ・スパイス", "配合内容", "材料"),
-                            )
-                            if composition:
-                                st.caption(composition)
-                            yield_amount = get_first_field_value(
-                                blend,
-                                ("分量",),
-                            )
-                            if yield_amount:
-                                st.caption(f"分量：{yield_amount}")
-
-                if clicked_blend:
-                    show_herb_spice_dialog(clicked_blend, blend_fieldnames)
+            if clicked_blend:
+                show_herb_spice_dialog(clicked_blend, blend_fieldnames)
 
         source_name = uploaded_source or herb_spice_source
         if source_name:
