@@ -26,8 +26,10 @@ SHEET_NAMES = {
     "herb_spice": "ハーブ・スパイス",
 }
 
-# もしタブ名が異なる場合やGIDで指定したい場合は、数値のGIDを設定してください（例: {"ingredients": "0"}）
-SHEET_GIDS: dict[str, str] = {}
+# タブ名が異なる場合や、GIDで指定するシートはここに設定してください。
+SHEET_GIDS: dict[str, str] = {
+    "wellness_list": "369591109",
+}
 
 
 def resolve_data_file(*prefixes: str) -> Path:
